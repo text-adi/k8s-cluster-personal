@@ -1,0 +1,14 @@
+# kubelet_rotate_certificates: true  # = kubespray default (client cert rotation)
+
+# Serving certs signed by cluster CA; also enables kubelet_csr_approver_enabled.
+kubelet_rotate_server_certificates: true
+
+# Passed as-is as Helm values to postfinance/kubelet-csr-approver (chart 1.1.0).
+# Keys are chart keys, see its values.yaml — kubespray does not validate them.
+kubelet_csr_approver_values:
+  providerIpPrefixes: [ '10.0.0.0/18' ]
+  maxExpirationSeconds: 86400  # 1 day; chart default 367 days
+  bypassDnsResolution: true
+  bypassHostnameCheck: true
+  # Optional (binary default '.*'). Restricts allowed node names:
+  # providerRegex: '^(cp-ub26-\d+|worker-\d+)$'

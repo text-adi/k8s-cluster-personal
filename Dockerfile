@@ -64,6 +64,7 @@ RUN --mount=type=cache,target=/root/.ansible/galaxy_cache \
 
 COPY playbook/* .
 COPY roles roles
+COPY scripts scripts
 
 #RUN OS_ARCHITECTURE=$(dpkg --print-architecture) \
 #    && curl -L "https://dl.k8s.io/release/v1.36.4/bin/linux/${OS_ARCHITECTURE}/kubectl" -o /usr/local/bin/kubectl \
