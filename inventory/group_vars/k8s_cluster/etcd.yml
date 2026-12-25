@@ -1,0 +1,44 @@
+# Settings that reduce etcd disk writes (fsync). Single control-plane setup.
+
+# --- Events: minimized, stored in a separate etcd on tmpfs -------------------
+# Separate etcd for Events (ports 2382/2383, systemd unit etcd-events);
+# apiserver gets --etcd-servers-overrides=/events#...
+etcd_events_cluster_enabled: true
+
+event_ttl_duration: "60m0s"
+
+kubelet_event_record_qps: 1
+kubelet_config_extra_args:
+  eventBurst: 5
+
+# Hard cap in apiserver for all event sources (controllers, operators, ...).
+# Over-limit events are rejected with 429 and dropped by clients.
+# NodeRestriction is required here: this list REPLACES kubeadm's default flag.
+kube_apiserver_enable_admission_plugins: [NodeRestriction, EventRateLimit]
+kube_apiserver_admission_control_config_file: true
+kube_apiserver_admission_event_rate_limits:
+  server: {type: Server, qps: 1, burst: 10}
+  object: {type: SourceAndObject, qps: 1, burst: 2, cache_size: 1000}
+
+# Single master -> no leader election, so no lease write every 2s per component.
+# !!! REMOVE before adding a 2nd control-plane node (two active controllers otherwise).
+kube_kubeadm_controller_extra_args:
+  leader-elect: "false"
+kube_scheduler_leader_elect_extra_opts:
+  leaderElect: "false"
+
+etcd_log_level: warn
+
+
+# Goes into both /etc/etcd.env and /etc/etcd-events.env.
+etcd_extra_vars:
+  ETCD_BACKEND_BATCH_INTERVAL: 10s
+
+# (config/binary/cert change); default -1 keeps all.
+etcd_backup_retention_count: 3
+
+# Intentionally left at defaults:
+# - etcd_snapshot_count: "100000"  kubespray already sets it above etcd 3.6 default (10000)
+# - etcd_compaction_retention      apiserver compacts every 5m anyway
+#                                  (kube_apiserver_etcd_compaction_interval)
+# - etcd_blkio_weight              only used with etcd_deployment_type: docker (we use host)

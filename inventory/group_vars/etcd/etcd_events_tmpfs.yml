@@ -1,0 +1,2 @@
+k8s_common_etcd_events_tmpfs: true
+k8s_common_etcd_events_tmpfs_size: 1G

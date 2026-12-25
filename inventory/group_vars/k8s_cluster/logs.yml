@@ -1,0 +1,4 @@
+# Container log rotation by kubelet. Logs live on tmpfs
+# (group_vars/all/k8s_common.yml), so keep them small: max 10Mi per container.
+kubelet_logfiles_max_size: 5Mi  # default 10Mi
+kubelet_logfiles_max_nr: 2      # default 5; kubelet minimum is 2

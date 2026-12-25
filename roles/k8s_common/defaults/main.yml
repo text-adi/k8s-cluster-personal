@@ -3,3 +3,16 @@ k8s_common_packages:
   - iputils-ping
   - vim
   - htop
+
+# Mount etcd_events_data_dir as tmpfs on etcd hosts (single etcd member only).
+k8s_common_etcd_events_tmpfs: false
+k8s_common_etcd_events_tmpfs_size: 1G
+
+# Mount /var/log/pods (container logs) as tmpfs on all k8s nodes.
+k8s_common_pod_logs_tmpfs: false
+k8s_common_pod_logs_tmpfs_size: 1G
+k8s_common_pod_logs_dir: /var/log/pods
+
+# systemd journal in RAM (Storage=volatile -> /run/log/journal).
+k8s_common_journald_volatile: false
+k8s_common_journald_runtime_max_use: 100M

@@ -2,3 +2,19 @@
 - name: Setup packages
   ansible.builtin.import_tasks: packages.yml
 
+- name: Put etcd-events data on tmpfs
+  ansible.builtin.include_tasks: etcd_events_tmpfs.yml
+  vars:
+    _etcd_events_dir: "{{ etcd_events_data_dir | default('/var/lib/etcd-events') }}"
+  when:
+    - k8s_common_etcd_events_tmpfs | bool
+    - inventory_hostname in groups['etcd'] | default([])
+
+- name: Put pod logs on tmpfs
+  ansible.builtin.include_tasks: pod_logs_tmpfs.yml
+  when: k8s_common_pod_logs_tmpfs | bool
+
+- name: Keep systemd journal in RAM
+  ansible.builtin.include_tasks: journald_volatile.yml
+  when: k8s_common_journald_volatile | bool
+

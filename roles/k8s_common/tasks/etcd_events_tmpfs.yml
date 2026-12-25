@@ -1,0 +1,69 @@
+---
+# Keep etcd-events data in RAM: no disk writes for Events, data lost on reboot.
+# Single etcd member only: on multi-member clusters a rebooted member would
+# lose its data and have to be re-added to the cluster manually.
+
+- name: Etcd-events tmpfs | Create drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/etcd-events.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Etcd-events tmpfs | Systemd drop-in
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/etcd-events.service.d/tmpfs.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (k8s_common)
+      [Unit]
+      RequiresMountsFor={{ _etcd_events_dir }}
+
+      [Service]
+      # Empty tmpfs after reboot: bootstrap a new member instead of trying to
+      # join an "existing" cluster. Ignored by etcd when data already exists.
+      ExecStartPre=/bin/sh -c 'test -d {{ _etcd_events_dir }}/member || sed -i "s/^ETCD_INITIAL_CLUSTER_STATE=.*/ETCD_INITIAL_CLUSTER_STATE=new/" /etc/etcd-events.env'
+  register: _etcd_events_dropin
+
+- name: Etcd-events tmpfs | Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: _etcd_events_dropin is changed
+
+- name: Etcd-events tmpfs | Check current mount
+  ansible.builtin.set_fact:
+    _etcd_events_on_tmpfs: >-
+      {{ ansible_facts.mounts
+         | selectattr('mount', 'equalto', _etcd_events_dir)
+         | selectattr('fstype', 'equalto', 'tmpfs')
+         | list | length > 0 }}
+
+- name: Etcd-events tmpfs | Gather service facts
+  ansible.builtin.service_facts:
+  when: not (_etcd_events_on_tmpfs | bool)
+
+- name: Etcd-events tmpfs | Stop etcd-events before mounting over its data
+  ansible.builtin.systemd_service:
+    name: etcd-events
+    state: stopped
+  register: _etcd_events_stopped
+  when:
+    - not (_etcd_events_on_tmpfs | bool)
+    - "'etcd-events.service' in ansible_facts.services"
+
+- name: Etcd-events tmpfs | Mount tmpfs
+  ansible.posix.mount:
+    src: tmpfs
+    path: "{{ _etcd_events_dir }}"
+    fstype: tmpfs
+    opts: "size={{ k8s_common_etcd_events_tmpfs_size }},mode=0700"
+    state: mounted
+
+- name: Etcd-events tmpfs | Start etcd-events on empty tmpfs
+  ansible.builtin.systemd_service:
+    name: etcd-events
+    state: started
+  when: _etcd_events_stopped is changed

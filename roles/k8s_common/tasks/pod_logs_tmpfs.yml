@@ -1,0 +1,70 @@
+---
+# Keep container logs (/var/log/pods) in RAM: no disk writes, logs lost on reboot.
+# Size the tmpfs together with kubelet log rotation
+# (kubelet_logfiles_max_size x kubelet_logfiles_max_nr per container).
+
+- name: Pod logs tmpfs | Create drop-in directories
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [kubelet, containerd]
+
+- name: Pod logs tmpfs | Start kubelet/containerd only after the mount
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ item }}.service.d/pod-logs-tmpfs.conf"
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (k8s_common)
+      [Unit]
+      RequiresMountsFor={{ k8s_common_pod_logs_dir }}
+  loop: [kubelet, containerd]
+  register: _pod_logs_dropins
+
+- name: Pod logs tmpfs | Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: _pod_logs_dropins is changed
+
+- name: Pod logs tmpfs | Check current mount
+  ansible.builtin.set_fact:
+    _pod_logs_on_tmpfs: >-
+      {{ ansible_facts.mounts
+         | selectattr('mount', 'equalto', k8s_common_pod_logs_dir)
+         | selectattr('fstype', 'equalto', 'tmpfs')
+         | list | length > 0 }}
+
+- name: Pod logs tmpfs | Look for existing pod logs
+  ansible.builtin.find:
+    paths: "{{ k8s_common_pod_logs_dir }}"
+    file_type: any
+  register: _pod_logs_existing
+  when: not (_pod_logs_on_tmpfs | bool)
+
+# Running containers keep their log files open: mounting over them live would
+# hide those files and break `kubectl logs`. On a node that already has pods,
+# only write fstab and let a reboot switch over cleanly.
+- name: Pod logs tmpfs | Mount tmpfs (or only add to fstab on a busy node)
+  ansible.posix.mount:
+    src: tmpfs
+    path: "{{ k8s_common_pod_logs_dir }}"
+    fstype: tmpfs
+    opts: "size={{ k8s_common_pod_logs_tmpfs_size }},mode=0755"
+    state: >-
+      {{ 'present'
+         if (not (_pod_logs_on_tmpfs | bool) and (_pod_logs_existing.matched | default(0)) > 0)
+         else 'mounted' }}
+  register: _pod_logs_mount
+
+- name: Pod logs tmpfs | Reboot required
+  ansible.builtin.debug:
+    msg: >-
+      {{ k8s_common_pod_logs_dir }} already has pod logs, so tmpfs was only added
+      to /etc/fstab. Drain and reboot this node to switch to tmpfs.
+  when:
+    - not (_pod_logs_on_tmpfs | bool)
+    - (_pod_logs_existing.matched | default(0)) > 0

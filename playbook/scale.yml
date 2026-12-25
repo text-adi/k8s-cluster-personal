@@ -6,7 +6,7 @@
     - kube_control_plane
     - kube_node
   roles:
-    - k8s_common
+    - roles/k8s_common
 
 - name: Scale worker node Kubernetes cluster
   tags:

@@ -1,0 +1,32 @@
+---
+# Keep the systemd journal in RAM (/run/log/journal, already tmpfs):
+# no journal writes to disk, logs lost on reboot.
+# Existing files in /var/log/journal are left untouched (still readable by journalctl).
+
+- name: Journald volatile | Create drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Journald volatile | Configure journald
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/50-volatile.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (k8s_common)
+      [Journal]
+      Storage=volatile
+      # Cap for /run/log/journal; /run is a tmpfs sized ~10% of RAM.
+      RuntimeMaxUse={{ k8s_common_journald_runtime_max_use }}
+  register: _journald_conf
+
+- name: Journald volatile | Restart journald
+  ansible.builtin.systemd_service:
+    name: systemd-journald
+    state: restarted
+  when: _journald_conf is changed
